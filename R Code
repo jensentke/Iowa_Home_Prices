@@ -6,7 +6,7 @@
 
 ################################################################################
 
-###                      Loading and EDA of Data                          ###### 
+###                      Loading and Cleaning Data                          ###### 
 
 library(readr)
 library(dplyr)
@@ -17,6 +17,9 @@ library(ggthemes)
 library(forcats)
 library(car)
 library(lmtest)
+library(tidyverse)
+library(tidyr)
+library(GGally)
 
 Iowa_test <- read_csv(file.choose())
 Iowa_train <- read.csv(file.choose())
@@ -24,14 +27,383 @@ Iowa_train <- read.csv(file.choose())
 glimpse(Iowa_test)
 glimpse(Iowa_train)
 
+Iowa_train <- Iowa_train %>%
+  rename(
+    X1stFlrSF = `1stFlrSF`,
+    X2ndFlrSF = `2ndFlrSF`,
+    X3SsnPorch = `3SsnPorch`
+  )
+
+Iowa_train <- Iowa_train %>%
+  mutate(
+    # Convert NA to "none" where NA means no amenity
+    across(
+      c(Alley, BsmtQual, BsmtCond, BsmtExposure,BsmtFinType1, BsmtFinType2, FireplaceQu,GarageType, 
+        GarageFinish, GarageQual, GarageCond,PoolQC, Fence, MiscFeature),
+      ~ replace_na(na_if(as.character(.x), "NA"), "none")
+    ),
+    # Unordered factors
+    across(
+      c(Id, MSSubClass, MSZoning, Street, Alley,LandContour, LotConfig, Neighborhood,
+        Condition1, Condition2, BldgType, HouseStyle,RoofStyle, RoofMatl, Exterior1st, Exterior2nd,
+        MasVnrType, Foundation, BsmtFinType1, BsmtFinType2,Heating, CentralAir, Electrical, GarageType,
+        Fence, MiscFeature, MoSold, SaleType, SaleCondition),
+      as.factor
+    ),
+    # Numeric measurements, counts, years, and sale price
+    across(
+      c(LotFrontage, LotArea, YearBuilt, YearRemodAdd,MasVnrArea, BsmtFinSF1, BsmtFinSF2, BsmtUnfSF,
+        TotalBsmtSF, X1stFlrSF, X2ndFlrSF, LowQualFinSF,GrLivArea, BsmtFullBath, BsmtHalfBath, FullBath,
+        HalfBath, BedroomAbvGr, KitchenAbvGr, TotRmsAbvGrd,Fireplaces, GarageYrBlt, GarageCars, GarageArea,
+        WoodDeckSF, OpenPorchSF, EnclosedPorch, X3SsnPorch,ScreenPorch, PoolArea, MiscVal, YrSold, SalePrice),
+      ~ as.numeric(as.character(.x))
+    ),
+    # Ordered ratings
+    OverallQual = ordered(OverallQual, levels = 1:10),
+    OverallCond = ordered(OverallCond, levels = 1:10),
+    LotShape = ordered(
+      LotShape,
+      levels = c("Reg", "IR1", "IR2", "IR3")
+    ),
+    LandSlope = ordered(
+      LandSlope,
+      levels = c("Gtl", "Mod", "Sev")
+    ),
+    Utilities = ordered(
+      Utilities,
+      levels = c("ELO", "NoSeWa", "NoSewr", "AllPub")
+    ),
+    across(
+      c(ExterQual, ExterCond, HeatingQC, KitchenQual),
+      ~ ordered(.x, levels = c("Po", "Fa", "TA", "Gd", "Ex"))
+    ),
+    across(
+      c(BsmtQual, BsmtCond, FireplaceQu, GarageQual, GarageCond),
+      ~ ordered(
+        .x,
+        levels = c("none", "Po", "Fa", "TA", "Gd", "Ex")
+      )
+    ),
+    BsmtExposure = ordered(
+      BsmtExposure,
+      levels = c("none", "No", "Mn", "Av", "Gd")
+    ),
+    GarageFinish = ordered(
+      GarageFinish,
+      levels = c("none", "Unf", "RFn", "Fin")
+    ),
+    Functional = ordered(
+      Functional,
+      levels = c("Sal", "Sev", "Maj2", "Maj1",
+                 "Mod", "Min2", "Min1", "Typ")
+    ),
+    PavedDrive = ordered(
+      PavedDrive,
+      levels = c("N", "P", "Y")
+    ),
+    PoolQC = ordered(
+      PoolQC,
+      levels = c("none", "Fa", "TA", "Gd", "Ex")
+    )
+  )
+
+# Check the resulting column types
+str(Iowa_train)
+
+Iowa_test <- Iowa_test %>%
+  rename(
+    X1stFlrSF = `1stFlrSF`,
+    X2ndFlrSF = `2ndFlrSF`,
+    X3SsnPorch = `3SsnPorch`
+  )
+
+Iowa_test <- Iowa_test %>%
+  mutate(
+    # Convert NA to "none" where NA means no amenity
+    across(
+      c(Alley, BsmtQual, BsmtCond, BsmtExposure,BsmtFinType1, BsmtFinType2, FireplaceQu,GarageType, 
+        GarageFinish, GarageQual, GarageCond,PoolQC, Fence, MiscFeature),
+      ~ replace_na(na_if(as.character(.x), "NA"), "none")
+    ),
+    # Unordered factors
+    across(
+      c(Id, MSSubClass, MSZoning, Street, Alley,LandContour, LotConfig, Neighborhood,
+        Condition1, Condition2, BldgType, HouseStyle,RoofStyle, RoofMatl, Exterior1st, Exterior2nd,
+        MasVnrType, Foundation, BsmtFinType1, BsmtFinType2,Heating, CentralAir, Electrical, GarageType,
+        Fence, MiscFeature, MoSold, SaleType, SaleCondition),
+      as.factor
+    ),
+    # Numeric measurements, counts, years, and sale price
+    across(
+      c(LotFrontage, LotArea, YearBuilt, YearRemodAdd,MasVnrArea, BsmtFinSF1, BsmtFinSF2, BsmtUnfSF,
+        TotalBsmtSF, X1stFlrSF, X2ndFlrSF, LowQualFinSF,GrLivArea, BsmtFullBath, BsmtHalfBath, FullBath,
+        HalfBath, BedroomAbvGr, KitchenAbvGr, TotRmsAbvGrd,Fireplaces, GarageYrBlt, GarageCars, GarageArea,
+        WoodDeckSF, OpenPorchSF, EnclosedPorch, X3SsnPorch,ScreenPorch, PoolArea, MiscVal, YrSold),
+      ~ as.numeric(as.character(.x))
+    ),
+    # Ordered ratings
+    OverallQual = ordered(OverallQual, levels = 1:10),
+    OverallCond = ordered(OverallCond, levels = 1:10),
+    LotShape = ordered(
+      LotShape,
+      levels = c("Reg", "IR1", "IR2", "IR3")
+    ),
+    LandSlope = ordered(
+      LandSlope,
+      levels = c("Gtl", "Mod", "Sev")
+    ),
+    Utilities = ordered(
+      Utilities,
+      levels = c("ELO", "NoSeWa", "NoSewr", "AllPub")
+    ),
+    across(
+      c(ExterQual, ExterCond, HeatingQC, KitchenQual),
+      ~ ordered(.x, levels = c("Po", "Fa", "TA", "Gd", "Ex"))
+    ),
+    across(
+      c(BsmtQual, BsmtCond, FireplaceQu, GarageQual, GarageCond),
+      ~ ordered(
+        .x,
+        levels = c("none", "Po", "Fa", "TA", "Gd", "Ex")
+      )
+    ),
+    BsmtExposure = ordered(
+      BsmtExposure,
+      levels = c("none", "No", "Mn", "Av", "Gd")
+    ),
+    GarageFinish = ordered(
+      GarageFinish,
+      levels = c("none", "Unf", "RFn", "Fin")
+    ),
+    Functional = ordered(
+      Functional,
+      levels = c("Sal", "Sev", "Maj2", "Maj1",
+                 "Mod", "Min2", "Min1", "Typ")
+    ),
+    PavedDrive = ordered(
+      PavedDrive,
+      levels = c("N", "P", "Y")
+    ),
+    PoolQC = ordered(
+      PoolQC,
+      levels = c("none", "Fa", "TA", "Gd", "Ex")
+    )
+  )
+
+# Check the resulting column types
+str(Iowa_test)
 
 
+################################################################################
+                         ### EDA ###
+################################################################################
+numeric_vars <- Iowa_train %>%
+  select(where(is.numeric)) %>%
+  select(-any_of(c("Id", "SalePrice"))) %>%
+  names()
+# Show which variables were found
+print(numeric_vars)
+if (length(numeric_vars) == 0) {
+  stop("No numeric predictors found. Check column types with str(Iowa_train).")
+}
+# Start with eight predictors so the panels remain readable
+selected_vars <- head(numeric_vars, 8)
+numeric_long <- Iowa_train %>%
+  select(SalePrice, all_of(selected_vars)) %>%
+  pivot_longer(
+    cols = all_of(selected_vars),
+    names_to = "Variable",
+    values_to = "Value"
+  )
+p <- ggplot(numeric_long, aes(x = Value, y = SalePrice)) +
+  geom_point(
+    alpha = 0.3,
+    color = "steelblue",
+    na.rm = TRUE
+  ) +
+  geom_smooth(
+    method = "lm",
+    formula = y ~ x,
+    se = FALSE,
+    color = "firebrick",
+    na.rm = TRUE
+  ) +
+  facet_wrap(~ Variable, scales = "free_x", ncol = 2) +
+  scale_y_continuous(labels = scales::label_dollar()) +
+  labs(
+    title = "Numeric predictors versus sale price",
+    x = NULL,
+    y = "Sale price"
+  ) +
+  theme_clean()
+
+print(p)
+
+#### Looping all variables and plotting against SalePrice ####
+###############     Saves as 
+
+plot_data <- Iowa_train %>%
+  select(-any_of("Id"))
+
+numeric_vars <- plot_data %>%
+  select(where(is.numeric)) %>%
+  names() %>%
+  setdiff("SalePrice")
+
+factor_vars <- plot_data %>%
+  select(where(is.factor), where(is.character)) %>%
+  names() %>%
+  setdiff("SalePrice")
+
+# Store every plot so it can be displayed and saved
+plots <- list()
+
+# Numeric predictors: scatterplots
+
+numeric_long <- plot_data %>%
+  select(SalePrice, all_of(numeric_vars)) %>%
+  pivot_longer(
+    cols = all_of(numeric_vars),
+    names_to = "Variable",
+    values_to = "Value"
+  )
+
+numeric_groups <- split(
+  numeric_vars,
+  ceiling(seq_along(numeric_vars) / 8)
+)
+
+for (i in seq_along(numeric_groups)) {
+  
+  p <- numeric_long %>%
+    filter(Variable %in% numeric_groups[[i]]) %>%
+    ggplot(aes(x = Value, y = SalePrice)) +
+    geom_point(
+      alpha = 0.3,
+      color = "steelblue",
+      na.rm = TRUE
+    ) +
+    geom_smooth(
+      method = "lm",
+      formula = y ~ x,
+      se = FALSE,
+      color = "firebrick",
+      na.rm = TRUE
+    ) +
+    facet_wrap(~ Variable, scales = "free_x", ncol = 2) +
+    scale_y_continuous(labels = scales::label_dollar()) +
+    labs(
+      title = paste("Numeric predictors versus sale price —", i),
+      x = NULL,
+      y = "Sale price"
+    ) +
+    theme_minimal()
+  
+  plots[[paste0("numeric_", i)]] <- p
+}
+
+# Categorical predictors: one boxplot per variable
+
+for (variable in factor_vars) {
+  
+  p <- ggplot(
+    plot_data,
+    aes(x = .data[[variable]], y = SalePrice)
+  ) +
+    geom_boxplot(
+      fill = "lightblue",
+      outlier.alpha = 0.3,
+      na.rm = TRUE
+    ) +
+    coord_flip() +
+    scale_y_continuous(labels = scales::label_dollar()) +
+    labs(
+      title = paste("Sale price by", variable),
+      x = variable,
+      y = "Sale price"
+    ) +
+    theme_minimal()
+  
+  plots[[variable]] <- p
+}
+
+# Display every plot
+
+for (p in plots) {
+  print(p)
+}
+
+# Save every plot to a multipage PDF
+
+pdf("All_Variables_vs_SalePrice.pdf", width = 12, height = 10)
+
+for (p in plots) {
+  print(p)
+}
+dev.off()
+# Show where the PDF was saved - working directory
+getwd()
 
 
+################################################################################
+###  Analysis 1 - GrLivArea v. SalesPrice Controlling for neighborhood)      ###
+################################################################################
 
+### Set increments to 100SQft for living area to sales price. 
 
+Iowa_train %>%
+  filter(Neighborhood %in% c("NAmes", "Edwards", "BrkSide"),
+!Id %in% c(524, 1299)
+) %>%                                                         ### combined data for initial
+  ggplot(aes(x = GrLivArea,y = SalePrice))+                   ### two outliers, unfinished homes
+  geom_point(alpha = 0.6, size = 2)+
+  geom_smooth(method = "lm",formula = y ~ x,se = FALSE)+
+  scale_y_continuous(labels = scales::label_dollar())+
+  labs(
+    title = "Sale Price by SqFt and Neighborhood",
+    x = "Above-Ground Living Area (sqft)",
+    y = "Sale Price",
+  ) +
+  theme_clean()
 
+fit <- lm(SalePrice ~ GrLivArea + Neighborhood,                ###removes outliers in Edwards
+                  data = Iowa_train %>%                       ### Evidence of sqft v. price and neighborhood
+                    filter(Neighborhood %in% c("NAmes", "Edwards", "BrkSide"),
+                           !Id %in% c(524, 1299))
+)
+summary(fit)                                                
+plot(fit)                                                     ###diagnostics - residuals okay, QQ tails issue
+                                                              ###Standardized shows few outliers (189/168)
 
+Iowa_train %>%
+  filter(Neighborhood %in% c("NAmes", "Edwards", "BrkSide"),
+         !Id %in% c(524, 1299)
+         ) %>%                                                           ### Edwards has outliers to review ###
+  ggplot(aes(x = GrLivArea,y = SalePrice,color = Neighborhood))+         ### Two large unfinished homes, remove 
+  geom_point(alpha = 0.6, size = 2)+
+  geom_smooth(method = "lm",formula = y ~ x,se = FALSE)+
+  scale_color_manual(
+    values = c("NAmes"= "steelblue","Edwards"="orange","BrkSide"="darkgreen"
+    )
+  )+
+  scale_y_continuous(labels = scales::label_dollar())+
+  labs(
+    title = "Sale Price by SqFt and Neighborhood",
+    x = "Above-Ground Living Area (sqft)",
+    y = "Sale Price",
+    color = "Neighborhood"
+  ) +
+  theme_clean()
+
+fit_focused <- lm(SalePrice ~ GrLivArea + Neighborhood,                ###removes outliers in Edwards
+          data = Iowa_train %>%                                        ### Evidence of sqft v. price and neighborhood
+            filter(Neighborhood %in% c("NAmes", "Edwards", "BrkSide"),
+                   !Id %in% c(524, 1299))
+)
+summary(fit_focused)
+plot(fit_focused)
+
+#### Need transformation on data to address the QQ abnormality
 
 
 
