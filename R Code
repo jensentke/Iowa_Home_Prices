@@ -1,0 +1,43 @@
+################################################################################
+
+######     DS 6371 Project 2 -- Iowa Home Prices and Kaggle Exercise     ######
+
+###                     Ty Jensen and Sidd Ankolekar                        ###
+
+################################################################################
+
+###                      Loading and EDA of Data                          ###### 
+
+library(readr)
+library(dplyr)
+library(lubridate)
+library(scales)
+library(ggplot2)
+library(ggthemes)
+library(forcats)
+library(car)
+library(lmtest)
+
+Iowa_test <- read_csv(file.choose())
+Iowa_train <- read.csv(file.choose())
+
+glimpse(Iowa_test)
+glimpse(Iowa_train)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
