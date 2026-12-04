@@ -403,9 +403,177 @@ fit_focused <- lm(SalePrice ~ GrLivArea + Neighborhood,                ###remove
 summary(fit_focused)
 plot(fit_focused)
 
-#### Need transformation on data to address the QQ abnormality
+#### Need transformation on data to address the QQ abnormality 
+### Checked Log Transformation on the data but model performed better without it
+
+analysis1_data <- Iowa_train %>%
+  filter(
+    Neighborhood %in% c("NAmes", "Edwards", "BrkSide")
+  ) %>%
+  mutate(
+    GrLivArea100 = GrLivArea / 100,
+    Neighborhood = factor(
+      Neighborhood,
+      levels = c("NAmes", "Edwards", "BrkSide")
+    )
+  )
+
+#Creating the Initial Visualization
+ggplot(
+  analysis1_data,
+  aes(
+    x = GrLivArea100,
+    y = SalePrice,
+    color = Neighborhood
+  )
+) +
+  geom_point(alpha = 0.6, size = 2) +
+  geom_smooth(method = "lm", formula = y ~ x, se = FALSE) +
+  scale_y_continuous(labels = scales::label_dollar()) +
+  labs(
+    title = "Sale Price vs. Living Area by Neighborhood",
+    x = "Above-Ground Living Area (100 sq. ft.)",
+    y = "Sale Price",
+    color = "Neighborhood"
+  ) +
+  theme_minimal()
+
+#Three Required Models
+
+# Model 1: Living area only - Does Living Area relate to sales price?
+model1 <- lm(
+  SalePrice ~ GrLivArea100,
+  data = analysis1_data
+)
+
+# Model 2: Living area plus neighborhood - Does neighborhood explain additional differences in sale price?
+model2 <- lm(
+  SalePrice ~ GrLivArea100 + Neighborhood,
+  data = analysis1_data
+)
+
+# Model 3: Living area, neighborhood, and their interaction - Does the relationship between living area and sale price differ by neighborhood?
+model3 <- lm(
+  SalePrice ~ GrLivArea100 * Neighborhood,
+  data = analysis1_data
+)
+
+# View regression results
+summary(model1)
+summary(model2)
+summary(model3)
+
+# Does neighborhood improve the model?
+anova(model1, model2)
+
+# Does the interaction improve the model?
+anova(model2, model3)
 
 
+# 95% confidence intervals for regression coefficients
+confint(model1)
+confint(model2)
+confint(model3)
+
+# Adjusted R-squared
+summary(model1)$adj.r.squared
+summary(model2)$adj.r.squared
+summary(model3)$adj.r.squared
+
+# AIC comparison
+AIC(model1, model2, model3). #Model 3 has lowest AIC - best balance of fit/complexity
+
+par(mfrow = c(2, 2))
+plot(model3)
+par(mfrow = c(1, 1))
+
+# Standardized residuals
+rstandard(model3)
+
+# Cook's distance
+cooks.distance(model3)
+
+# Identify observations with large Cook's distances
+which(cooks.distance(model3) > 4 / nrow(analysis1_data))
+
+#Neighborhood Specific Regression Equations
+# NAmes
+slope_names <- coef(model3)["GrLivArea100"]
+
+# Edwards
+slope_edwards <- coef(model3)["GrLivArea100"] +
+  coef(model3)["GrLivArea100:NeighborhoodEdwards"]
+
+# BrkSide
+slope_brkside <- coef(model3)["GrLivArea100"] +
+  coef(model3)["GrLivArea100:NeighborhoodBrkSide"]
+
+slope_names
+slope_edwards
+slope_brkside
+
+#Confidence Intervals for the Neighborhood Slopes
+library(emmeans)
+
+emtrends(
+  model3,
+  pairwise ~ Neighborhood,
+  var = "GrLivArea100"
+)
+
+#5-Fold CV Press for all three models
+set.seed(123)
+
+# Randomly assign observations to 5 folds
+n <- nrow(analysis1_data)
+
+folds <- sample(rep(1:5, length.out = n))
+
+# Function to calculate 5-fold CV PRESS
+cv_press <- function(formula, data, folds) {
+  
+  press <- 0
+  
+  for (k in 1:5) {
+    
+    train_data <- data[folds != k, ]
+    test_data  <- data[folds == k, ]
+    
+    model <- lm(formula, data = train_data)
+    
+    predictions <- predict(model, newdata = test_data)
+    
+    press <- press + sum(
+      (test_data$SalePrice - predictions)^2
+    )
+  }
+  
+  return(press)
+}
+
+# Calculate CV PRESS for all three models
+PRESS1_CV <- cv_press(
+  SalePrice ~ GrLivArea100,
+  analysis1_data, folds
+)
+
+PRESS2_CV <- cv_press(
+  SalePrice ~ GrLivArea100 + Neighborhood,
+  analysis1_data, folds
+)
+
+PRESS3_CV <- cv_press(
+  SalePrice ~ GrLivArea100 * Neighborhood,
+  analysis1_data, folds
+)
+
+# Compare models
+CV_comparison <- data.frame(
+  Model = c("Model 1", "Model 2", "Model 3"),
+  CV_PRESS = c(PRESS1_CV, PRESS2_CV, PRESS3_CV)
+)
+
+CV_comparison
 
 
 
