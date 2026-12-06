@@ -575,7 +575,322 @@ CV_comparison <- data.frame(
 
 CV_comparison
 
+#Analysis 2
 
+# Calculate correlations with SalePrice
+saleprice_correlations <- sapply(
+  numeric_vars,
+  function(x) {
+    cor(
+      Iowa_train$SalePrice,
+      Iowa_train[[x]],
+      use = "complete.obs"
+    )
+  }
+)
+
+# Sort correlations from strongest to weakest
+sort(saleprice_correlations, decreasing = TRUE)
+
+# Model 1: Simple linear regression
+model1_A2 <- lm(
+  SalePrice ~ GrLivArea,
+  data = Iowa_train
+)
+
+# Regression results
+summary(model1_A2)
+
+# Confidence intervals
+confint(model1_A2)
+
+#Visualizing Model 1
+ggplot(Iowa_train,
+       aes(x = GrLivArea, y = SalePrice)) +
+  geom_point(alpha = 0.5, color = "steelblue") +
+  geom_smooth(method = "lm", se = TRUE) +
+  scale_y_continuous(labels = scales::label_dollar()) +
+  labs(
+    title = "Sale Price vs. Above-Ground Living Area",
+    x = "Above-Ground Living Area (sq. ft.)",
+    y = "Sale Price"
+  ) 
+
+# Model 2: Multiple linear regression
+model2_A2 <- lm(
+  SalePrice ~ GrLivArea + FullBath,
+  data = Iowa_train
+)
+
+# Regression summary
+summary(model2_A2)
+
+# Confidence intervals
+confint(model2_A2)
+
+# Compare model 1 to model 2
+anova(model1_A2, model2_A2)
+
+# Check OverallQual distribution
+table(Iowa_train$OverallQual)
+
+# Check correlations among candidate numerical predictors
+candidate_data <- Iowa_train %>%
+  dplyr::select(
+    SalePrice,
+    GrLivArea,
+    FullBath,
+    GarageCars,
+    GarageArea,
+    TotalBsmtSF,
+    YearBuilt,
+    TotRmsAbvGrd
+  )
+
+round(cor(candidate_data, use = "complete.obs"), 2)
+
+
+#5-Fold CV Press 
+set.seed(123)
+
+folds <- sample(rep(1:5, length.out = nrow(Iowa_train)))
+
+cv_press <- function(model_formula, data, folds) {
+  
+  press <- 0
+  
+  for (k in 1:5) {
+    
+    train_data <- data[folds != k, ]
+    test_data  <- data[folds == k, ]
+    
+    model <- lm(model_formula, data = train_data)
+    
+    predictions <- predict(model, newdata = test_data)
+    
+    press <- press + sum((test_data$SalePrice - predictions)^2)
+  }
+  
+  return(press)
+}
+
+press_results <- c(
+  Model1 = cv_press(SalePrice ~ GrLivArea, Iowa_train, folds),
+  
+  Model2 = cv_press(SalePrice ~ GrLivArea + FullBath,
+                    Iowa_train, folds),
+  
+  Model3 = cv_press(SalePrice ~ GrLivArea + FullBath +
+                      GarageCars + TotalBsmtSF + YearBuilt,
+                    Iowa_train, folds),
+  
+  Reduced_Model3 = cv_press(SalePrice ~ GrLivArea +
+                              GarageCars + TotalBsmtSF + YearBuilt,
+                            Iowa_train, folds)
+)
+
+press_results
+
+#Model Assumptions
+
+par(mfrow = c(2, 2))
+
+plot(model3_reduced)
+
+par(mfrow = c(1, 1))
+
+#Investigating Influential Observations
+
+diagnostics <- data.frame(
+  Row = 1:nrow(Iowa_train),
+  Id = Iowa_train$Id,
+  SalePrice = Iowa_train$SalePrice,
+  GrLivArea = Iowa_train$GrLivArea,
+  GarageCars = Iowa_train$GarageCars,
+  TotalBsmtSF = Iowa_train$TotalBsmtSF,
+  YearBuilt = Iowa_train$YearBuilt,
+  Fitted = fitted(model3_reduced),
+  Residual = residuals(model3_reduced),
+  Studentized = rstudent(model3_reduced),
+  Leverage = hatvalues(model3_reduced),
+  CooksD = cooks.distance(model3_reduced)
+)
+
+# Examine the three observations labeled in our plots
+diagnostics[c(1299, 524, 692), ]
+
+# Identify the ten observations with the largest Cook's distances
+head(diagnostics[order(-diagnostics$CooksD), ], 10)
+
+#Inspecting the 4 houses that have largest Cook's Distance
+
+diagnostics[diagnostics$Row %in% c(1299, 524, 692, 1183),
+            c("Row", "Id", "SalePrice", "GrLivArea",
+              "GarageCars", "TotalBsmtSF", "YearBuilt",
+              "Fitted", "Residual", "Studentized",
+              "Leverage", "CooksD")]
+
+#Checking Stats if Observation 1299 is removed
+Iowa_train_no1299 <- Iowa_train[-1299, ]
+
+model3_no1299 <- lm(
+  SalePrice ~ GrLivArea + GarageCars +
+    TotalBsmtSF + YearBuilt,
+  data = Iowa_train_no1299
+)
+
+summary(model3_reduced)
+summary(model3_no1299)
+
+AIC(model3_reduced, model3_no1299) #Improved the model dramatically by removing it
+
+#Investigating Overall Quality
+# Check the variable's structure
+str(Iowa_train$OverallQual)
+
+# Examine the distribution of quality scores
+table(Iowa_train$OverallQual)
+
+# Examine average sale price by quality score
+aggregate(
+  SalePrice ~ OverallQual,
+  data = Iowa_train,
+  FUN = mean
+)
+
+#Model 4 - Including Overall Quality as a categorical predictor
+model4_A2 <- lm(
+  SalePrice ~ GrLivArea + GarageCars +
+    TotalBsmtSF + YearBuilt + factor(OverallQual),
+  data = Iowa_train
+)
+
+summary(model4_A2)
+
+AIC(model3_reduced, model4_A2)
+
+press_model4 <- cv_press(
+  SalePrice ~ GrLivArea + GarageCars +
+    TotalBsmtSF + YearBuilt + factor(OverallQual),
+  Iowa_train,
+  folds
+)
+
+press_model4
+
+#testing if Overall Quality improves our model
+anova(model3_reduced, model4_A2)
+
+#Model 4 Diagnostics
+par(mfrow = c(2, 2))
+
+plot(model4_A2)
+
+par(mfrow = c(1, 1))
+
+#Model 5 - testing log transformation on SalePrice
+model5_A2 <- lm(
+  log(SalePrice) ~ GrLivArea + GarageCars +
+    TotalBsmtSF + YearBuilt + factor(OverallQual),
+  data = Iowa_train
+)
+
+summary(model5_A2)
+
+par(mfrow = c(2, 2))
+plot(model5_A2)
+par(mfrow = c(1, 1))
+
+cv_press_log <- function(data, folds) {
+  
+  press <- 0
+  
+  for (k in 1:5) {
+    
+    train_data <- data[folds != k, ]
+    test_data  <- data[folds == k, ]
+    
+    model <- lm(
+      log(SalePrice) ~ GrLivArea + GarageCars +
+        TotalBsmtSF + YearBuilt + factor(OverallQual),
+      data = train_data
+    )
+    
+    log_predictions <- predict(model, newdata = test_data)
+    
+    # Convert predictions back to dollars
+    predictions <- exp(log_predictions)
+    
+    press <- press + sum(
+      (test_data$SalePrice - predictions)^2
+    )
+  }
+  
+  return(press)
+}
+
+press_model5 <- cv_press_log(Iowa_train, folds)
+
+press_model5
+anova(model3_reduced, model4_A2) #Model 4 is still a better option than this
+
+# Calculate diagnostics for Model 4
+model4_diagnostics <- data.frame(
+  Row = 1:nrow(Iowa_train),
+  Id = Iowa_train$Id,
+  SalePrice = Iowa_train$SalePrice,
+  Studentized = rstudent(model4_A2),
+  Leverage = hatvalues(model4_A2),
+  CooksD = cooks.distance(model4_A2)
+)
+
+# Identify observations with Cook's distance > 4/n
+cook_threshold <- 4 / nrow(Iowa_train)
+
+influential_model4 <- subset(
+  model4_diagnostics,
+  CooksD > cook_threshold
+)
+
+# Sort by Cook's distance
+influential_model4 <- influential_model4[
+  order(-influential_model4$CooksD),
+]
+
+head(influential_model4, 15)
+
+
+#fitting two sensitivity models
+# Scenario B: Remove observation 1299
+Iowa_train_no1299 <- Iowa_train[-1299, ]
+
+model4_no1299 <- lm(
+  SalePrice ~ GrLivArea + GarageCars +
+    TotalBsmtSF + YearBuilt + factor(OverallQual),
+  data = Iowa_train_no1299
+)
+
+
+# Scenario C: Remove observations 1299 and 524
+Iowa_train_no1299_524 <- Iowa_train[-c(1299, 524), ]
+
+model4_no1299_524 <- lm(
+  SalePrice ~ GrLivArea + GarageCars +
+    TotalBsmtSF + YearBuilt + factor(OverallQual),
+  data = Iowa_train_no1299_524
+)
+
+
+# Compare model performance
+summary(model4_A2)
+summary(model4_no1299)
+summary(model4_no1299_524)
+
+AIC(model4_A2, model4_no1299, model4_no1299_524) #removing 1299 helped improve, but removing 1299 and 524 made it slightly worse
+
+par(mfrow = c(2, 2))
+plot(model4_no1299)
+par(mfrow = c(1, 1))
 
 
 
