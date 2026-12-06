@@ -893,6 +893,118 @@ plot(model4_no1299)
 par(mfrow = c(1, 1))
 
 
+# Make sure OverallQual has consistent factor levels
+Iowa_train$OverallQual <- factor(
+  Iowa_train$OverallQual,
+  levels = 1:10
+)
 
+Iowa_test$OverallQual <- factor(
+  Iowa_test$OverallQual,
+  levels = 1:10
+)
+
+# Model 4: All observations
+model4_final <- lm(
+  SalePrice ~ GrLivArea + GarageCars +
+    TotalBsmtSF + YearBuilt + OverallQual,
+  data = Iowa_train
+)
+
+# Model 4B: Excluding observation 1299
+Iowa_train_clean <- subset(Iowa_train, Id != 1299)
+
+model4B_final <- lm(
+  SalePrice ~ GrLivArea + GarageCars +
+    TotalBsmtSF + YearBuilt + OverallQual,
+  data = Iowa_train_clean
+)
+
+
+#Assigning values to the two missing values - 0 for basement, median for car garages
+Iowa_test_fixed <- Iowa_test %>%
+  mutate(
+    TotalBsmtSF = ifelse(Id == 2121, 0, TotalBsmtSF),
+    GarageCars = ifelse(Id == 2577, 1, GarageCars)
+  )
+
+# Generate predictions
+predictions_model4 <- predict(
+  model4_final,
+  newdata = Iowa_test_fixed
+)
+
+predictions_model4B <- predict(
+  model4B_final,
+  newdata = Iowa_test_fixed
+)
+
+# Create submission files
+submission_model4 <- data.frame(
+  Id = Iowa_test_fixed$Id,
+  SalePrice = predictions_model4
+)
+
+submission_model4B <- data.frame(
+  Id = Iowa_test_fixed$Id,
+  SalePrice = predictions_model4B
+)
+
+# Save CSV files
+write.csv(
+  submission_model4,
+  "Submission_Model4.csv",
+  row.names = FALSE
+)
+
+write.csv(
+  submission_model4B,
+  "Submission_Model4B.csv",
+  row.names = FALSE
+)
+
+#Generate predictions using model 2
+model2_analysis2 <- lm(
+  SalePrice ~ GrLivArea + FullBath,
+  data = Iowa_train
+)
+
+predictions_model2 <- predict(
+  model2_analysis2,
+  newdata = Iowa_test_fixed
+)
+
+submission_model2 <- data.frame(
+  Id = Iowa_test_fixed$Id,
+  SalePrice = predictions_model2
+)
+
+write.csv(
+  submission_model2,
+  "Submission_Model2.csv",
+  row.names = FALSE
+)
+
+#Generate predictions using model 1
+model1_analysis2 <- lm(
+  SalePrice ~ GrLivArea,
+  data = Iowa_train
+)
+
+predictions_model1 <- predict(
+  model1_analysis2,
+  newdata = Iowa_test_fixed
+)
+
+submission_model1 <- data.frame(
+  Id = Iowa_test_fixed$Id,
+  SalePrice = predictions_model1
+)
+
+write.csv(
+  submission_model1,
+  "Submission_Model1.csv",
+  row.names = FALSE
+)
 
 
