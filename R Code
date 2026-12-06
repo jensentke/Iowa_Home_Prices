@@ -28,13 +28,6 @@ glimpse(Iowa_test)
 glimpse(Iowa_train)
 
 Iowa_train <- Iowa_train %>%
-  rename(
-    X1stFlrSF = `1stFlrSF`,
-    X2ndFlrSF = `2ndFlrSF`,
-    X3SsnPorch = `3SsnPorch`
-  )
-
-Iowa_train <- Iowa_train %>%
   mutate(
     # Convert NA to "none" where NA means no amenity
     across(
@@ -195,7 +188,7 @@ str(Iowa_test)
 
 
 ################################################################################
-                         ### EDA ###
+### EDA ###
 ################################################################################
 numeric_vars <- Iowa_train %>%
   select(where(is.numeric)) %>%
@@ -353,8 +346,8 @@ getwd()
 
 Iowa_train %>%
   filter(Neighborhood %in% c("NAmes", "Edwards", "BrkSide"),
-!Id %in% c(524, 1299)
-) %>%                                                         ### combined data for initial
+         !Id %in% c(524, 1299)
+  ) %>%                                                         ### combined data for initial
   ggplot(aes(x = GrLivArea,y = SalePrice))+                   ### two outliers, unfinished homes
   geom_point(alpha = 0.6, size = 2)+
   geom_smooth(method = "lm",formula = y ~ x,se = FALSE)+
@@ -367,18 +360,18 @@ Iowa_train %>%
   theme_clean()
 
 fit <- lm(SalePrice ~ GrLivArea + Neighborhood,                ###removes outliers in Edwards
-                  data = Iowa_train %>%                       ### Evidence of sqft v. price and neighborhood
-                    filter(Neighborhood %in% c("NAmes", "Edwards", "BrkSide"),
-                           !Id %in% c(524, 1299))
+          data = Iowa_train %>%                       ### Evidence of sqft v. price and neighborhood
+            filter(Neighborhood %in% c("NAmes", "Edwards", "BrkSide"),
+                   !Id %in% c(524, 1299))
 )
 summary(fit)                                                
-plot(fit)                                                     ###diagnostics - residuals okay, QQ tails issue
-                                                              ###Standardized shows few outliers (189/168)
+                                               ###diagnostics - residuals okay, QQ tails issue
+###Standardized shows few outliers (189/168)
 
 Iowa_train %>%
   filter(Neighborhood %in% c("NAmes", "Edwards", "BrkSide"),
          !Id %in% c(524, 1299)
-         ) %>%                                                           ### Edwards has outliers to review ###
+  ) %>%                                                           ### Edwards has outliers to review ###
   ggplot(aes(x = GrLivArea,y = SalePrice,color = Neighborhood))+         ### Two large unfinished homes, remove 
   geom_point(alpha = 0.6, size = 2)+
   geom_smooth(method = "lm",formula = y ~ x,se = FALSE)+
@@ -396,9 +389,9 @@ Iowa_train %>%
   theme_clean()
 
 fit_focused <- lm(SalePrice ~ GrLivArea + Neighborhood,                ###removes outliers in Edwards
-          data = Iowa_train %>%                                        ### Evidence of sqft v. price and neighborhood
-            filter(Neighborhood %in% c("NAmes", "Edwards", "BrkSide"),
-                   !Id %in% c(524, 1299))
+                  data = Iowa_train %>%                                        ### Evidence of sqft v. price and neighborhood
+                    filter(Neighborhood %in% c("NAmes", "Edwards", "BrkSide"),
+                           !Id %in% c(524, 1299))
 )
 summary(fit_focused)
 plot(fit_focused)
@@ -436,7 +429,7 @@ ggplot(
     y = "Sale Price",
     color = "Neighborhood"
   ) +
-  theme_minimal()
+  theme_clean()
 
 #Three Required Models
 
@@ -481,7 +474,7 @@ summary(model2)$adj.r.squared
 summary(model3)$adj.r.squared
 
 # AIC comparison
-AIC(model1, model2, model3). #Model 3 has lowest AIC - best balance of fit/complexity
+AIC(model1, model2, model3) #Model 3 has lowest AIC - best balance of fit/complexity
 
 par(mfrow = c(2, 2))
 plot(model3)
@@ -649,6 +642,15 @@ candidate_data <- Iowa_train %>%
 
 round(cor(candidate_data, use = "complete.obs"), 2)
 
+# Adding Model3_Reduced, fitting to full training data for code continuity
+Model3_Reduced <- lm(
+  SalePrice ~ GrLivArea + GarageCars + TotalBsmtSF + YearBuilt,
+  data = Iowa_train
+)
+
+par(mfrow = c(2, 2))
+plot(Model3_Reduced)
+par(mfrow = c(1, 1))
 
 #5-Fold CV Press 
 set.seed(123)
@@ -684,7 +686,7 @@ press_results <- c(
                       GarageCars + TotalBsmtSF + YearBuilt,
                     Iowa_train, folds),
   
-  Reduced_Model3 = cv_press(SalePrice ~ GrLivArea +
+  Model3_Reduced = cv_press(SalePrice ~ GrLivArea +
                               GarageCars + TotalBsmtSF + YearBuilt,
                             Iowa_train, folds)
 )
@@ -695,7 +697,7 @@ press_results
 
 par(mfrow = c(2, 2))
 
-plot(model3_reduced)
+plot(Model3_Reduced)
 
 par(mfrow = c(1, 1))
 
@@ -709,11 +711,11 @@ diagnostics <- data.frame(
   GarageCars = Iowa_train$GarageCars,
   TotalBsmtSF = Iowa_train$TotalBsmtSF,
   YearBuilt = Iowa_train$YearBuilt,
-  Fitted = fitted(model3_reduced),
-  Residual = residuals(model3_reduced),
-  Studentized = rstudent(model3_reduced),
-  Leverage = hatvalues(model3_reduced),
-  CooksD = cooks.distance(model3_reduced)
+  Fitted = fitted(Model3_Reduced),
+  Residual = residuals(Model3_Reduced),
+  Studentized = rstudent(Model3_Reduced),
+  Leverage = hatvalues(Model3_Reduced),
+  CooksD = cooks.distance(Model3_Reduced)
 )
 
 # Examine the three observations labeled in our plots
@@ -739,10 +741,10 @@ model3_no1299 <- lm(
   data = Iowa_train_no1299
 )
 
-summary(model3_reduced)
+summary(Model3_Reduced)
 summary(model3_no1299)
 
-AIC(model3_reduced, model3_no1299) #Improved the model dramatically by removing it
+AIC(Model3_Reduced, model3_no1299) #Improved the model dramatically by removing it
 
 #Investigating Overall Quality
 # Check the variable's structure
@@ -767,7 +769,7 @@ model4_A2 <- lm(
 
 summary(model4_A2)
 
-AIC(model3_reduced, model4_A2)
+AIC(Model3_Reduced, model4_A2)
 
 press_model4 <- cv_press(
   SalePrice ~ GrLivArea + GarageCars +
@@ -779,7 +781,7 @@ press_model4 <- cv_press(
 press_model4
 
 #testing if Overall Quality improves our model
-anova(model3_reduced, model4_A2)
+anova(Model3_Reduced, model4_A2)
 
 #Model 4 Diagnostics
 par(mfrow = c(2, 2))
@@ -832,7 +834,7 @@ cv_press_log <- function(data, folds) {
 press_model5 <- cv_press_log(Iowa_train, folds)
 
 press_model5
-anova(model3_reduced, model4_A2) #Model 4 is still a better option than this
+anova(Model3_Reduced, model4_A2) #Model 4 is still a better option than this
 
 # Calculate diagnostics for Model 4
 model4_diagnostics <- data.frame(
@@ -1006,5 +1008,3 @@ write.csv(
   "Submission_Model1.csv",
   row.names = FALSE
 )
-
-
