@@ -17,19 +17,20 @@ if (length(script_arg)) {
     sub('^--file=', '', script_arg), winslash = '/', mustWork = FALSE)))
 }
 roots <- unique(c(rev(script_dirs), getwd(), file.path(getwd(), 'iowa-shiny')))
-candidates <- file.path(roots, 'data', 'train.csv')
+# Prefer train.csv beside app.R; also support the original data subfolder.
+candidates <- as.vector(rbind(file.path(roots, 'train.csv'),
+                              file.path(roots, 'data', 'train.csv')))
 # Optional explicit location for installations with a separate data directory.
 override <- Sys.getenv('IOWA_TRAIN_CSV', unset = '')
 if (nzchar(override)) candidates <- c(override, candidates)
-available <- candidates[file.exists(candidates)]
+available <- candidates[file.exists(candidates) & !dir.exists(candidates)]
 if (!length(available)) stop(paste0(
-  'Training data not found. Extract the ENTIRE ZIP, keeping app.R and ',
-  'data/train.csv together in the iowa-shiny folder. Then run ',
-  'shiny::runApp("/full/path/to/iowa-shiny"). Alternatively set ',
-  'Sys.setenv(IOWA_TRAIN_CSV = "/full/path/to/train.csv"). ',
-  'Working directory: ', getwd()
+  'Training CSV not found. Include train.csv beside app.R or in data/train.csv. ',
+  'Working directory: ', getwd(), '\nFiles visible to this deployment:\n',
+  paste(list.files('.', recursive = TRUE), collapse = '\n')
 ), call. = FALSE)
 path <- available[[1]]
+message('Iowa dashboard original-style CSV-loader v5; reading: ', normalizePath(path))
 houses <- read.csv(path, stringsAsFactors = FALSE)
 required <- c('Id', 'Neighborhood', 'GrLivArea', 'SalePrice', 'GarageCars', 'TotalBsmtSF', 'YearBuilt')
 if (!all(required %in% names(houses))) stop('Training data must contain: ', paste(required, collapse=', '))
@@ -258,5 +259,4 @@ server <- function(input, output, session) {
   })
 }
 shinyApp(ui,server)
-
 
